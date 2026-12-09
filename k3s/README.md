@@ -136,7 +136,7 @@ You can check that configuration file was changed correctly.
 ```bash
 $ bash get-secret.bash scheduler
 url-int-service-locator: http://service-locator
-service-password-comp: "PASSWORD_HIDDEN"
+service-password-scheduler: "PASSWORD_HIDDEN"
 cheduler-bash-max-slots: |-
   10
 ```
