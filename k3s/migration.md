@@ -94,6 +94,8 @@ The Chipster versions up to v4.14.2 used K3s v1.26.4 and Ubuntu 20.04. Since v4.
 and Ubuntu 24.04 are used. Follow the [K3s instructions](#k3s-v1324) **before** updating to
 v4.15.0. You can update [Ubuntu](#ubuntu-2404) before or after updating Chipster.
 
+<a id="update-to-k3s-v1324"></a>
+
 ### K3s v1.32.4
 
 Since Chipster version v4.15.0, the Ansible playbook in the update instructions will update the K3s from version `v1.26.4` to `v1.32.4`. The new K3s will have different API version for the IngressRoute object. After K3s has been updated, Helm and kubectl cannot manage the old IngressRoute objects anymore.
@@ -140,6 +142,8 @@ After this we were able to to deploy Chipster again:
 bash deploy -f values.yaml
 ```
 
+<a id="update-to-ubuntu-2404"></a>
+
 ### Ubuntu 24.04
 
 The table of different Chipster versions and corresponding Ubuntu and K3s versions:
@@ -182,6 +186,9 @@ sudo do-release-upgrade
 ```
 
 And then continue with the [Chipster update instructions](README.md#Updates), if you didn't do that already.
+
+<a id="replace-bitnami-image"></a>
+<a id="update-to-v4180"></a>
 
 ## Update to v4.18.0 (replace Bitnami image)
 
@@ -324,9 +331,11 @@ Things to know before you start:
 
 #### 1. Check the free disk space
 
-The conversion writes the texts again, so make sure that the disk of each database has free space
-of at least the size of the database plus 1 GB for the transaction log. This shows the size of
-each database and the free space on its disk:
+The conversion writes the texts again, and the three services convert their databases at the
+same time. Make sure that each disk has free space of at least the total size of the databases on
+it plus 1 GB for the transaction log of each. By default all three databases are on the same disk
+of the K3s host, so then the free space must be the sum of the three sizes plus 3 GB. This shows the
+size of each database and the free space on its disk:
 
 ```bash
 for db in auth session-db job-history; do
@@ -366,6 +375,9 @@ so the first backup after the update takes longer, unless you have done this ste
 
 ##### A service keeps restarting
 
+The commands in this chapter use `session-db` as an example. If the service that keeps restarting
+is `auth` or `job-history`, replace `session-db` with its name in the commands.
+
 If `session-db`, `job-history` or `auth` keeps restarting (its `RESTARTS` count grows) and its
 log ends with a Flyway message about migrating to `Convert oid columns to text`, the conversion
 takes longer than the liveness probe allows. The services start to answer the probe only after
@@ -399,8 +411,13 @@ bash deploy.bash -f ~/values.yaml
 The conversion stops, and the service doesn't start, if a text contains a NUL character or
 isn't valid UTF-8. Normally this doesn't happen. If it does, the log of the service shows
 an error like `invalid byte sequence for encoding "UTF8"`, and the database is left as it was.
-This lists the texts that can't be converted. It reads all the old texts, so on a large database
-it takes a while:
+(A text whose large object doesn't exist any more doesn't stop the conversion: the column becomes
+null, as if there were no text.)
+
+These commands list the texts that can't be converted. Run the first command, then only the
+check of the database whose service failed: the other databases may already be converted, and
+the check fails on them with `function pg_temp.lo_bad(text) does not exist`. The check reads all
+the old texts, so on a large database it takes a while.
 
 ```bash
 cat > lo-bad.sql <<'EOF'
@@ -420,17 +437,33 @@ EOF
 check() {
   kubectl exec -i statefulset/chipster-$1-postgresql -- bash -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres -v ON_ERROR_STOP=1 $POSTGRES_DB'
 }
+```
 
+session-db:
+
+```bash
 (cat lo-bad.sql; echo "
 select 'session' as type, sessionid as id from session where pg_temp.lo_bad(notes)
 union all select 'dataset', datasetid from dataset where pg_temp.lo_bad(notes)
 union all select 'job', jobid from job where pg_temp.lo_bad(screenoutput) or pg_temp.lo_bad(sourcecode)
   or pg_temp.lo_bad(statedetail) or pg_temp.lo_bad(tooldescription);") | check session-db
+```
 
+job-history:
+
+```bash
 (cat lo-bad.sql; echo "select jobid from jobhistory where pg_temp.lo_bad(screenoutput);") | check job-history
+```
 
+auth:
+
+```bash
 (cat lo-bad.sql; echo "select count(*) from oidcloginsession where pg_temp.lo_bad(code);") | check auth
+```
 
+Finally remove the temporary file:
+
+```bash
 rm lo-bad.sql
 ```
 
