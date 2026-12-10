@@ -325,7 +325,15 @@ Things to know before you start:
 #### 1. Check the free disk space
 
 The conversion writes the texts again, so make sure that the disk of each database has free space
-of at least the size of the database plus 1 GB for the transaction log.
+of at least the size of the database plus 1 GB for the transaction log. This shows the size of
+each database and the free space on its disk:
+
+```bash
+for db in auth session-db job-history; do
+  echo "== $db"
+  kubectl exec statefulset/chipster-$db-postgresql -- bash -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres $POSTGRES_DB -t -c "select pg_size_pretty(pg_database_size(current_database()))"; df -h /var/lib/postgresql'
+done
+```
 
 #### 2. Update
 
@@ -422,7 +430,19 @@ union all select 'job', jobid from job where pg_temp.lo_bad(screenoutput) or pg_
 (cat lo-bad.sql; echo "select jobid from jobhistory where pg_temp.lo_bad(screenoutput);") | check job-history
 
 (cat lo-bad.sql; echo "select count(*) from oidcloginsession where pg_temp.lo_bad(code);") | check auth
+
+rm lo-bad.sql
 ```
 
 Please let us know about the problem on the chipster-tech list. Until it has been solved, you can
-go back to the previous Chipster version, because the database wasn't changed.
+go back to the previous Chipster version. The database whose conversion failed was left as it
+was, but the other two may have been converted already. Restore those from the backups taken
+before the update. This shows the last migration of each database. `Convert oid columns to text`
+means that the database has been converted:
+
+```bash
+for db in auth session-db job-history; do
+  echo "== $db"
+  kubectl exec statefulset/chipster-$db-postgresql -- bash -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres $POSTGRES_DB -t -c "select description from flyway_schema_history where success order by installed_rank desc limit 1"'
+done
+```
