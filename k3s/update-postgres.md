@@ -33,7 +33,7 @@ kubectl delete statefulset chipster-session-db-postgresql
 
 The PostgreSQL 17 databases will be temporarily empty until you restore the dumps below. **Once the update is done, come back to this page** to continue with restoring the database dumps.
 
-Now [update Chipster](README.md#update-chipster-to-selected-version) to `v4.20.1` or later, following the normal update instructions — its `deploy.bash` step will recreate just the three deleted StatefulSets, and upgrade everything else normally.
+Now [update Chipster](README.md#update-chipster-to-selected-version) to `v4.20.1` (not a later version yet), following the normal update instructions — its `deploy.bash` step will recreate just the three deleted StatefulSets, and upgrade everything else normally.
 
 After the update, check that the PostgreSQL version is now 17:
 
@@ -56,6 +56,12 @@ export KUBECTL_REMOTE_COMMAND_WEBSOCKETS=false
 cat ~/auth.sql | kubectl exec -i chipster-auth-postgresql-0 -- bash -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres auth_db'
 cat ~/job-history.sql | kubectl exec -i chipster-job-history-postgresql-0 -- bash -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres job_history_db'
 cat ~/session-db.sql | kubectl exec -i chipster-session-db-postgresql-0 -- bash -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres session_db_db'
+```
+
+Restart the services, so that they update the restored databases to the new version:
+
+```bash
+kubectl rollout restart deployment/auth deployment/job-history deployment/session-db
 ```
 
 ## Clean-up
@@ -83,3 +89,8 @@ rm ~/auth.sql
 rm ~/job-history.sql
 rm ~/session-db.sql
 ```
+
+## Update to newer versions
+
+The PostgreSQL migration is now done. To update to a newer Chipster version than `v4.20.1`, update
+as usual, following the [migration instructions](migration.md) of each newer version.
