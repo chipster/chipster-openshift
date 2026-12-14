@@ -59,10 +59,20 @@ bash deploy.bash -f ~/values.yaml
 
 ### Restore database dump
 
+Restore the backup to the same Chipster version that it was taken from. To restore a backup of
+an older version, deploy that version first, restore the backup, and then update as usual,
+following the [migration instructions](migration.md) of each newer version.
+
 Copy the `.sql` file from your backup system back to the Chipster virtual machine. Restore it (which will also remove all current data in the database):
 
 ```bash
 cat session-db.sql | kubectl exec -it chipster-session-db-postgresql-0 -- bash -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres session_db_db'
+```
+
+Restart the service, so that it uses the restored database:
+
+```bash
+kubectl rollout restart deployment/session-db
 ```
 
 
