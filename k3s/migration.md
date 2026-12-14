@@ -408,9 +408,14 @@ bash deploy.bash -f ~/values.yaml
 
 ##### The conversion fails
 
-The conversion stops, and the service doesn't start, if a text contains a NUL character or
-isn't valid UTF-8. Normally this doesn't happen. If it does, the log of the service shows
-an error like `invalid byte sequence for encoding "UTF8"`, and the database is left as it was.
+The conversion stops, and the service doesn't start, if a text isn't valid UTF-8. Normally this
+doesn't happen. If it does, the log of the service shows an error like
+`invalid byte sequence for encoding "UTF8"`, and the database is left as it was.
+
+NUL characters don't stop the conversion. A text column can't store them, so the conversion
+removes them. Some tools have printed them to the screen output of a job, for example when an
+error message quotes the start of a binary input file.
+
 (A text whose large object doesn't exist any more doesn't stop the conversion: the column becomes
 null, as if there were no text.)
 
@@ -426,7 +431,8 @@ begin
   if o is null or not exists (select 1 from pg_largeobject_metadata where oid = o) then
     return false;
   end if;
-  perform convert_from(lo_get(o), 'UTF8');
+  -- without the NUL characters, like in the conversion
+  perform convert_from(decode(regexp_replace(encode(lo_get(o), 'escape'), '(\\\\)|\\000', '\1', 'g'), 'escape'), 'UTF8');
   return false;
 exception when character_not_in_repertoire or untranslatable_character then
   return true;
